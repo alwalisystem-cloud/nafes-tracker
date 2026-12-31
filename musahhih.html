@@ -183,6 +183,8 @@ function sheetPayload(t, model, sidx, name, cls) {
   if (doms.length) { p.d = doms; p.di = meta.slice(0, t.nQ).map(x => (x && x.dom ? doms.indexOf(x.dom).toString(36) : '-')).join(''); }
   const uns = [...new Set(meta.filter(Boolean).map(x => x.unit).filter(Boolean))];
   if (uns.length) { p.u = uns; p.ui = meta.slice(0, t.nQ).map(x => (x && x.unit ? uns.indexOf(x.unit).toString(36) : '-')).join(''); }
+  const sts = [...new Set(meta.filter(Boolean).map(x => x.std).filter(Boolean))];
+  if (sts.length) { p.r = sts; p.ri = meta.slice(0, t.nQ).map(x => (x && x.std ? sts.indexOf(x.std).toString(36) : '-')).join(''); }
   if (lvs.length) { p.l = lvs; p.li = meta.slice(0, t.nQ).map(x => (x && x.lv ? lvs.indexOf(x.lv).toString(36) : '-')).join(''); }
   if (JSON.stringify(t.bands) !== JSON.stringify(DEF_BANDS)) p.b = t.bands;
   return p;
@@ -551,7 +553,7 @@ async function learnFromQr(srcEl, sw, sh, code) {
   const m = t.models[p.m];
   if (!m.key.length || m.key.every(k => k == null || k < 0)) {
     m.name = p.mn || m.name; m.key = [...p.k].map(c => +c - 1);
-    m.meta = Array.from({ length: p.q }, (_, i) => { const di = p.di?.[i], li = p.li?.[i]; const ui = p.ui?.[i]; const dom = di && di !== '-' ? p.d[parseInt(di, 36)] : '', lv = li && li !== '-' ? p.l[parseInt(li, 36)] : '', unit = ui && ui !== '-' ? p.u[parseInt(ui, 36)] : ''; return dom || lv || unit ? { dom, lv, unit } : null; });
+    m.meta = Array.from({ length: p.q }, (_, i) => { const di = p.di?.[i], li = p.li?.[i]; const ui = p.ui?.[i], ri = p.ri?.[i]; const std = ri && ri !== '-' && p.r ? p.r[parseInt(ri, 36)] : ''; const dom = di && di !== '-' ? p.d[parseInt(di, 36)] : '', lv = li && li !== '-' ? p.l[parseInt(li, 36)] : '', unit = ui && ui !== '-' ? p.u[parseInt(ui, 36)] : ''; return dom || lv || unit || std ? { dom, lv, unit, std } : null; });
   }
   if (p.si !== OMR.NO_STUDENT && !t.roster[p.si]) { while (t.roster.length < p.si) t.roster.push(null); t.roster[p.si] = { name: p.sn || `طالب ${p.si + 1}`, cls: p.c || '' }; }
   DB.cur = t.id; save(); renderAll();
@@ -686,8 +688,8 @@ const unitOf = m => m?.unit || '';
 function reteachRows(st) { return st.filter(s => s.n && s.key != null && s.key >= 0 && s.p < RETEACH).sort((a, b) => a.p - b.p); }
 function reteachTable(st, cls) {
   const rows = reteachRows(st); if (!rows.length) return '';
-  const hasLes = rows.some(s => s.meta?.les && s.meta.les !== s.meta?.unit);
-  return `<table class="${cls}"><thead><tr><th>السؤال</th><th>المجال</th><th>الوحدة الدراسية</th>${hasLes ? '<th>الدرس</th>' : ''}<th>المستوى</th><th>نسبة الصواب</th></tr></thead><tbody>${rows.map(s => `<tr><td><b>${AR(s.i + 1)}</b></td><td>${esc(s.meta?.dom || '—')}</td><td style="text-align:right">${esc(unitOf(s.meta) || '—')}</td>${hasLes ? `<td style="text-align:right">${esc(s.meta?.les || '—')}</td>` : ''}<td>${esc(s.meta?.lv || '—')}</td><td>${AR(Math.round(s.p * 100))}٪</td></tr>`).join('')}</tbody></table>`;
+  const hasLes = rows.some(s => s.meta?.les && s.meta.les !== s.meta?.unit), hasStd = rows.some(s => s.meta?.std);
+  return `<table class="${cls}"><thead><tr><th>السؤال</th><th>المجال</th><th>الوحدة الدراسية</th>${hasLes ? '<th>الدرس</th>' : ''}${hasStd ? '<th>المعيار</th>' : ''}<th>المستوى</th><th>نسبة الصواب</th></tr></thead><tbody>${rows.map(s => `<tr><td><b>${AR(s.i + 1)}</b></td><td>${esc(s.meta?.dom || '—')}</td><td style="text-align:right">${esc(unitOf(s.meta) || '—')}</td>${hasLes ? `<td style="text-align:right">${esc(s.meta?.les || '—')}</td>` : ''}${hasStd ? `<td>${esc(AR(s.meta?.std || '—'))}</td>` : ''}<td>${esc(s.meta?.lv || '—')}</td><td>${AR(Math.round(s.p * 100))}٪</td></tr>`).join('')}</tbody></table>`;
 }
 function itemAnalysisHtml(t, list) {
   return t.models.map((m, mi) => {
@@ -699,7 +701,7 @@ function itemAnalysisHtml(t, list) {
     return `<details class="card" open><summary>تحليل أسئلة النموذج: ${esc(m.name)} (${AR(st[0].n)} ورقة)</summary>${domHtml}${lvHtml}
     ${reteachRows(st).length ? `<h4>أسئلة تحتاج إعادة تدريس (أقل من ٥٠٪)</h4>${reteachTable(st, 'tbl small')}` : ''}
     <h4>تحليل الأسئلة والبدائل</h4><table class="tbl small"><thead><tr><th>السؤال</th><th>الإجابة</th>${Array.from({ length: t.nOpt }, (_, k) => `<th>${LET[k]}</th>`).join('')}<th>متروك</th><th>نسبة الصواب</th><th>التمييز</th><th>ملاحظة</th>${st.some(s => s.meta) ? '<th>المجال</th>' : ''}</tr></thead><tbody>
-    ${st.map(s => { const note = s.key == null || s.key < 0 ? 'لا مفتاح' : s.p < RETEACH ? 'يحتاج إعادة تدريس' : s.p > 0.9 ? 'سهل جدًا' : s.disc != null && s.disc < 0.15 ? 'تمييز ضعيف — راجع صياغته' : ''; const maxWrong = s.cnt.map((c, k) => (k === s.key ? -1 : c)); const mw = Math.max(...maxWrong); return `<tr><td>${AR(s.i + 1)}</td><td><b>${s.key >= 0 ? LET[s.key] : '—'}</b></td>${s.cnt.map((c, k) => `<td class="${k === s.key ? 'cRight' : c === mw && c > 0 && c >= s.cnt[s.key] ? 'cTrap' : ''}">${AR(c)}</td>`).join('')}<td>${AR(s.blank)}</td><td><span class="pbar"><i style="width:${s.p * 100}%" class="${s.p < 0.5 ? 'low' : s.p < 0.75 ? 'mid' : 'hi'}"></i></span> ${AR(Math.round(s.p * 100))}٪</td><td>${s.disc == null ? '—' : AR(s.disc.toFixed(2))}</td><td class="small">${note}</td>${st.some(x => x.meta) ? `<td class="small">${esc(s.meta?.dom || '')}${unitOf(s.meta) ? ' · ' + esc(unitOf(s.meta)) : ''}${s.meta?.lv ? ' · ' + esc(s.meta.lv) : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table>
+    ${st.map(s => { const note = s.key == null || s.key < 0 ? 'لا مفتاح' : s.p < RETEACH ? 'يحتاج إعادة تدريس' : s.p > 0.9 ? 'سهل جدًا' : s.disc != null && s.disc < 0.15 ? 'تمييز ضعيف — راجع صياغته' : ''; const maxWrong = s.cnt.map((c, k) => (k === s.key ? -1 : c)); const mw = Math.max(...maxWrong); return `<tr><td>${AR(s.i + 1)}</td><td><b>${s.key >= 0 ? LET[s.key] : '—'}</b></td>${s.cnt.map((c, k) => `<td class="${k === s.key ? 'cRight' : c === mw && c > 0 && c >= s.cnt[s.key] ? 'cTrap' : ''}">${AR(c)}</td>`).join('')}<td>${AR(s.blank)}</td><td><span class="pbar"><i style="width:${s.p * 100}%" class="${s.p < 0.5 ? 'low' : s.p < 0.75 ? 'mid' : 'hi'}"></i></span> ${AR(Math.round(s.p * 100))}٪</td><td>${s.disc == null ? '—' : AR(s.disc.toFixed(2))}</td><td class="small">${note}</td>${st.some(x => x.meta) ? `<td class="small">${esc(s.meta?.dom || '')}${unitOf(s.meta) ? ' · ' + esc(unitOf(s.meta)) : ''}${s.meta?.std ? ' · ' + esc(AR(s.meta.std)) : ''}${s.meta?.lv ? ' · ' + esc(s.meta.lv) : ''}</td>` : ''}</tr>`; }).join('')}</tbody></table>
     <p class="muted small">الخانة المظللة بالأحمر: بديل خاطئ اختاره عدد من الطلاب يساوي من أجابوا صوابًا أو يزيد (مفهوم خاطئ شائع). التمييز يُحسب عند ٦ أوراق فأكثر.</p></details>`;
   }).join('');
 }
@@ -737,8 +739,8 @@ function exportCsv() {
 }
 function exportItems() {
   const t = T(); const list = resultsList(t).map(r => ({ ...r, g: grade(t, r) }));
-  const rows = [['النموذج', 'السؤال', 'الإجابة', ...LET.slice(0, t.nOpt), 'متروك', 'نسبة الصواب', 'التمييز', 'المجال', 'الوحدة الدراسية', 'الدرس', 'المستوى']];
-  t.models.forEach((m, mi) => itemStats(t, list, mi).forEach(s => { if (s.n) rows.push([m.name, s.i + 1, s.key >= 0 ? LET[s.key] : '', ...s.cnt, s.blank, Math.round(s.p * 100) + '%', s.disc == null ? '' : s.disc.toFixed(2), s.meta?.dom || '', unitOf(s.meta), s.meta?.les || '', s.meta?.lv || '']); }));
+  const rows = [['النموذج', 'السؤال', 'الإجابة', ...LET.slice(0, t.nOpt), 'متروك', 'نسبة الصواب', 'التمييز', 'المجال', 'الوحدة الدراسية', 'الدرس', 'المعيار', 'المستوى']];
+  t.models.forEach((m, mi) => itemStats(t, list, mi).forEach(s => { if (s.n) rows.push([m.name, s.i + 1, s.key >= 0 ? LET[s.key] : '', ...s.cnt, s.blank, Math.round(s.p * 100) + '%', s.disc == null ? '' : s.disc.toFixed(2), s.meta?.dom || '', unitOf(s.meta), s.meta?.les || '', s.meta?.std ? s.meta.std.split('-').reverse().join('-') : '', s.meta?.lv || '']); }));
   dl('\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), safeName(`تحليل أسئلة ${t.name}.csv`), 'text/csv;charset=utf-8');
 }
 const PRINT_CSS = `@page{size:A4;margin:0}html,body{margin:0;padding:0}body{font-family:"Sakkal Majalla","Traditional Arabic",Tahoma,sans-serif;font-size:14pt;color:#111}
