@@ -232,6 +232,8 @@ function sheetPayload(t, model, sidx, name, cls) {
   const p = { q: t.nQ, o: t.nOpt, m: model, mn: m.name, k: Array.from({ length: t.nQ }, (_, i) => (m.key[i] >= 0 ? m.key[i] + 1 : 0)).join(''), s: t.subject, g: t.grade, sc: t.school, c: cls || t.cls, si: sidx, sn: name || '' };
   if (t.marks.some((x, i) => i < t.nQ && +x !== 1)) p.w = Array.from({ length: t.nQ }, (_, i) => markOf(t, i));
   if (doms.length) { p.d = doms; p.di = meta.slice(0, t.nQ).map(x => (x && x.dom ? doms.indexOf(x.dom).toString(36) : '-')).join(''); }
+  const uns = [...new Set(meta.filter(Boolean).map(x => x.unit).filter(Boolean))];
+  if (uns.length) { p.u = uns; p.ui = meta.slice(0, t.nQ).map(x => (x && x.unit ? uns.indexOf(x.unit).toString(36) : '-')).join(''); }
   if (lvs.length) { p.l = lvs; p.li = meta.slice(0, t.nQ).map(x => (x && x.lv ? lvs.indexOf(x.lv).toString(36) : '-')).join(''); }
   if (JSON.stringify(t.bands) !== JSON.stringify(DEF_BANDS)) p.b = t.bands;
   return p;
@@ -662,7 +664,7 @@ function openPrint(html) {
 
 /* ═════════ مولّد اختبار العلوم — الصف الخامس ═════════ */
 const LES = {}; LESSONS5.forEach(([k, sem, unit, ch, name, dom], i) => LES[k] = { k, sem, unit, ch, name, dom, ord: i });
-const mk5 = a => ({ id: a[0], les: a[1], sem: LES[a[1]].sem, ch: LES[a[1]].ch, lesName: LES[a[1]].name, dom: LES[a[1]].dom, subj: 'c', lv: a[2], df: a[3], q: a[4], opts: [a[5], a[6], a[7], a[8]], ans: 0, src: 'bank', ord: LES[a[1]].ord });
+const mk5 = a => ({ id: a[0], les: a[1], sem: LES[a[1]].sem, ch: LES[a[1]].ch, unit: LES[a[1]].unit, lesName: LES[a[1]].name, dom: LES[a[1]].dom, subj: 'c', lv: a[2], df: a[3], q: a[4], opts: [a[5], a[6], a[7], a[8]], ans: 0, src: 'bank', ord: LES[a[1]].ord });
 const BUILTIN5 = BANK5.map(mk5);
 const LS5 = 'nafes5_sci_user_v1';
 let STORAGE_OK = true, USER5 = [];
@@ -817,7 +819,7 @@ function musahhihTest() {
   const id = MUS_ID || (MUS_ID = 'g5' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
   return { app: 'musahhih-import', v: 1, test: { id, name: `اختبار العلوم المحاكي — ${sem === 2 ? 'الفصل الثاني' : 'الفصل الأول'}`, subject: 'العلوم', grade: 'الخامس الابتدائي', school: s.school, cls: '', nQ: 15, nOpt: 4, marks: [], assign: 'alt', roster: [], results: {}, created: Date.now(),
     bands: [[85, 'مرتفع'], [65, 'متوسط'], [45, 'منخفض'], [0, 'منخفض جدًا']],
-    models: MODELS5.map(m => ({ name: m.name, key: m.c.map(q => q.ans), meta: m.c.map(q => ({ dom: SUBJ.c.doms[q.dom] || '', lv: LV[q.lv], df: DF[q.df], les: q.lesName || q.ch })) })) } };
+    models: MODELS5.map(m => ({ name: m.name, key: m.c.map(q => q.ans), meta: m.c.map(q => ({ dom: SUBJ.c.doms[q.dom] || '', lv: LV[q.lv], df: DF[q.df], les: q.lesName || q.ch, unit: q.unit || (LES[q.les] && LES[q.les].unit) || '', ch: q.ch || '' })) })) } };
 }
 function namesList() { return $('#omrNames') ? $('#omrNames').value.split(/\r?\n/).map(x => x.split(/\t|،|,/)[0].trim()).filter(Boolean) : []; }
 async function printOmr(act, mi) {
@@ -898,10 +900,10 @@ function addQuestionFromForm() {
   { const L = opts.map(o => o.length), mx = Math.max(...L), mn = Math.min(...L);
     if (mx > mn * 1.8 && mx - mn > 6 && !confirm('أطوال الخيارات متفاوتة كثيرًا؛ يُفضّل أن تكون البدائل متقاربة في الطول ومن مجال المعنى نفسه حتى لا تدل على الإجابة. إضافة السؤال كما هو؟')) return;
     if (L[+$('#aAns').value] === mx && mx > mn * 1.4 && mx - mn > 8 && !confirm('الإجابة الصحيحة هي أطول الخيارات بوضوح، وقد تكشف نفسها. إضافة السؤال كما هو؟')) return; }
-  const sem = +$('#aSem').value; let ch, lesName, les = '', dom = $('#aDom').value, ord = 999;
-  if (!$('#aLesWrap').hidden) { const L = LES[$('#aLes').value]; les = L.k; ch = L.ch; lesName = L.name; ord = L.ord; }
+  const sem = +$('#aSem').value; let ch, unit = '', lesName, les = '', dom = $('#aDom').value, ord = 999;
+  if (!$('#aLesWrap').hidden) { const L = LES[$('#aLes').value]; les = L.k; ch = L.ch; unit = L.unit; lesName = L.name; ord = L.ord; }
   else { ch = $('#aCh').value.trim() || 'فصل غير مسمى'; lesName = $('#aLesFree').value.trim(); }
-  USER5.push({ id: 'u5-' + Date.now().toString(36), subj: 'c', sem, les, ch, lesName, dom, lv: $('#aLv').value, df: $('#aDf').value, q, opts, ans: +$('#aAns').value, src: 'user', ord });
+  USER5.push({ id: 'u5-' + Date.now().toString(36), subj: 'c', sem, les, ch, unit, lesName, dom, lv: $('#aLv').value, df: $('#aDf').value, q, opts, ans: +$('#aAns').value, src: 'user', ord });
   saveUser(); renderBank(); renderChapters(); ['#aQ', '#aO1', '#aO2', '#aO3', '#aO4'].forEach(s => $(s).value = ''); toast('أُضيف السؤال إلى بنك الخامس');
 }
 function delUserQ(id) { USER5 = USER5.filter(q => q.id !== id); saveUser(); renderBank(); renderChapters(); }
